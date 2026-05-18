@@ -1,4 +1,5 @@
 package br.com.transcarga.negocios;
+
 import jakarta.servlet.*;
 import jakarta.servlet.annotation.WebFilter;
 import jakarta.servlet.http.*;
@@ -7,43 +8,46 @@ import br.com.transcarga.persistencia.User;
 
 @WebFilter("/*")
 public class AuthFilter implements Filter {
-	
+
   public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain) throws IOException, ServletException {
     HttpServletRequest req = (HttpServletRequest) request;
     HttpServletResponse resp = (HttpServletResponse) response;
     String uri = req.getRequestURI();
-        
-    //Libera páginas públicas
-    if (uri.endsWith("login") || uri.endsWith("login.html")) {
+
+    // Libera caminhos públicos de autenticação e registro inicial de clientes
+    if (uri.endsWith("login") || uri.endsWith("login.html") || uri.endsWith("cadastrarUsuario.html") || uri.endsWith("usuario")) {
       chain.doFilter(request, response);
       return;
     }
 
     HttpSession session = req.getSession(false);
     User usuario = (session != null) ? (User) session.getAttribute("user") : null;
-    
+
     if (usuario == null) {
-        resp.sendRedirect("login.html");
-        return;
-      }
+      resp.sendRedirect("login.html");
+      return;
+    }
 
-      // RESTRIÇÃO POR PAPEL
-      String role = usuario.getRole(); // "USER" ou "ADMIN"
+    String role = usuario.getRole();
 
-      if ("USER".equals(role)) {
-        // Usuário comum só pode acessar a página de listar fretes
-        if (uri.contains("listarFretes")) {
-          chain.doFilter(request, response);
-        } else {
-          // Redireciona ou mostra erro de acesso
-          resp.sendRedirect("listarFretes.html");
-        }
-      } else if ("ADMIN".equals(role)) {
-        // Admin tem acesso a tudo
+    // Controle Estrito de Perfis
+    if ("CLIENTE".equals(role)) {
+      if (uri.contains("solicitarFrete") || uri.contains("listarFretes") || uri.contains("FreteServlet")) {
         chain.doFilter(request, response);
       } else {
-        // Papel desconhecido
-        resp.sendRedirect("login.html");
+        resp.sendRedirect("listarFretes.html");
       }
-  }  
+    } else if ("OPERADOR".equals(role)) {
+      // Operadores não criam/visualizam usuários organizacionais
+      if (uri.contains("listarUsuarios") || uri.contains("cadastrarFuncionario")) {
+        resp.sendRedirect("index.html");
+      } else {
+        chain.doFilter(request, response);
+      }
+    } else if ("ADMIN".equals(role)) {
+      chain.doFilter(request, response);
+    } else {
+      resp.sendRedirect("login.html");
+    }
+  }
 }
